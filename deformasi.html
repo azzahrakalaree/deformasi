@@ -1,0 +1,198 @@
+<!doctype html>
+<html lang="id" translate="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deformasi Semarang – InSAR</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+:root{--bg:#0d2230;--card:rgba(13,34,48,.94);--ac:#5fd0c5;--tx:#eaf4f4;--mut:#93adb5}
+*{box-sizing:border-box}
+body{margin:0;height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--tx);font:14px system-ui,sans-serif}
+header,footer{display:flex;align-items:center;gap:12px;padding:10px 16px}
+header{justify-content:space-between;flex-wrap:wrap}
+h1{margin:0;font-size:20px;letter-spacing:2px;color:var(--ac)}
+small,.mut{color:var(--mut)}
+main{position:relative;flex:1;min-height:0}
+#map{position:absolute;inset:0;background:#cdd6d8}
+.side{position:absolute;z-index:1000;top:12px;display:flex;flex-direction:column;gap:8px;max-height:calc(100% - 24px);overflow:auto}
+#left{left:12px;width:230px}#right{right:12px;width:180px}
+.card{background:var(--card);border:1px solid #2b4a59;border-radius:10px;padding:10px 12px}
+.card b{display:block;font-size:22px;color:var(--ac)}
+button,select{font:inherit;color:var(--tx);background:#163445;border:1px solid #2b4a59;border-radius:8px;padding:8px 12px;cursor:pointer}
+button.on{background:var(--ac);color:#06222a;font-weight:600}
+#bar{height:10px;border-radius:5px;margin:8px 0 4px}
+.row{display:flex;justify-content:space-between;font-size:12px}
+#chart{position:absolute;z-index:1000;left:254px;right:204px;bottom:24px}
+#chart svg{width:100%;height:auto;display:block}
+#slider{flex:1;min-width:60px;accent-color:var(--ac)}
+#date{font-weight:700;letter-spacing:2px;min-width:110px}
+#meta{font-size:12px;line-height:1.6}
+@media(max-width:760px){
+ main{display:flex;flex-direction:column;overflow:auto}
+ #map{position:relative;flex:none;height:55vh}
+ .side,#chart{position:static;width:auto!important;max-height:none;margin:8px 8px 0;flex:none}
+ footer{flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<header>
+ <div><h1>DEFORMASI SEMARANG</h1><small>Time series InSAR · LiCSBAS · orbit ascending</small></div>
+ <small id="period"></small>
+</header>
+<main>
+ <div id="map"></div>
+ <div class="side" id="left">
+  <button id="mCum" class="on">Displacement kumulatif</button>
+  <button id="mVel">Kecepatan LOS</button>
+  <button id="reset">↺ Reset</button>
+  <button id="bMeta">Metadata</button>
+  <div class="card" id="meta" hidden></div>
+  <div class="card">
+   <div id="ltitle"></div>
+   <div id="bar"></div>
+   <div class="row"><span id="lmin"></span><span>0</span><span id="lmax"></span></div>
+   <div class="row mut"><span>▼ menjauhi satelit</span><span>mendekati ▲</span></div>
+  </div>
+ </div>
+ <div class="side" id="right">
+  <div class="card">Titik pengukuran<b id="sN"></b></div>
+  <div class="card">Epoch aktif<b id="sDate" style="font-size:17px"></b></div>
+  <div class="card">Kecepatan LOS minimum<b id="sMin"></b><span class="mut">mm/tahun</span></div>
+  <div class="card">Total epoch<b id="sE"></b><span class="mut">akuisisi SAR</span></div>
+ </div>
+ <div class="card" id="chart" hidden><button id="close" style="float:right;padding:2px 9px" aria-label="Tutup grafik">✕</button><div id="ctitle"></div><div id="plot"></div></div>
+</main>
+<footer>
+ <button id="prev" aria-label="Sebelumnya">◀</button>
+ <button id="play">▶ Putar</button>
+ <button id="next" aria-label="Berikutnya">▶|</button>
+ <span id="date"></span>
+ <input id="slider" type="range" min="0" value="0" aria-label="Epoch">
+ <select id="speed" aria-label="Kecepatan putar"><option value="500">Lambat</option><option value="200" selected>Normal</option><option value="70">Cepat</option></select>
+</footer>
+<script>
+const EMBEDDED={"dates":["20230617","20230629","20230711","20230723","20230804","20230816","20230828","20230909","20230921","20231003","20231015","20231108","20231202","20231214","20231226","20240107","20240119","20240131","20240212","20240224","20240307","20240319","20240331","20240424","20240506","20240518","20240530","20240611","20240623","20240705","20240717","20240729","20240810","20240822","20240927","20241021","20241102","20241114","20241126","20241208","20241220","20250101","20250113","20250125","20250206","20250218","20250302","20250314","20250407","20250419","20250513","20250525","20250606","20250618","20250630","20250817","20250829","20250910","20250922","20251016","20251028","20251103","20251109","20251115","20251121","20251203","20251209","20251215","20251221","20260102","20260114","20260120","20260126","20260207","20260213","20260219","20260225","20260303","20260309","20260315","20260321","20260327","20260402","20260408","20260414","20260420","20260426","20260502","20260508","20260514","20260526","20260607","20260620"],"ref":[-7.18578,110.42067],"points":[[-6.99978,110.49967,-92.46,[0.0,-4.02,-7.26,-7.79,-6.74,-13.96,-21.56,-20.42,-32.1,-25.0,-28.23,-30.93,-24.3,-45.56,-50.85,-57.53,-72.57,-63.8,-64.09,-69.04,-70.29,-70.09,-75.24,-73.79,-75.19,-76.41,-74.74,-82.41,-95.03,-90.81,-94.87,-103.73,-104.74,-110.33,-121.75,-120.89,-121.83,-119.24,-132.37,-128.58,-148.22,-134.66,-146.85,-145.18,-143.81,-144.46,-159.0,-162.2,-174.95,-175.46,-186.95,-177.38,-180.91,-184.88,-187.19,-186.59,-194.52,-199.12,-209.8,-212.52,-225.23,-224.38,-229.53,-234.64,-229.85,-235.04,-236.44,-243.31,-242.02,-236.7,-248.61,-247.17,-249.07,-246.1,-250.13,-260.74,-247.78,-254.02,-251.0,-245.75,-249.94,-254.89,-265.73,-255.29,-252.66,-258.32,-260.03,-259.22,-262.07,-254.88,-263.78,-263.2,-264.07]]]};
+const $=id=>document.getElementById(id);
+const COL=['#a50026','#f46d43','#fee090','#e8f0e8','#abd9e9','#4575b4','#313695'];
+$('bar').style.background='linear-gradient(90deg,'+COL+')';
+const rgb=h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16));
+function color(v,max){
+ let x=(Math.max(-1,Math.min(1,v/max))+1)*3,i=Math.min(5,Math.floor(x)),f=x-i,a=rgb(COL[i]),b=rgb(COL[i+1]);
+ return 'rgb('+a.map((c,k)=>Math.round(c+(b[k]-c)*f))+')';
+}
+const fmtD=s=>s.slice(0,4)+'-'+s.slice(4,6)+'-'+s.slice(6);
+const ms=s=>Date.parse(fmtD(s));
+let D,i=0,mode='cum',sel=0,timer=null,marks=[],limC,limV,refMark;
+const map=L.map('map',{preferCanvas:true,zoomControl:false});
+L.control.zoom({position:'bottomright'}).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+const layer=L.layerGroup().addTo(map);
+
+function limit(a){ // persentil 98 |nilai|, dibulatkan ke atas
+ a=a.filter(Number.isFinite).map(Math.abs).sort((x,y)=>x-y);
+ return Math.max(10,Math.ceil(a[Math.floor((a.length-1)*.98)]/10)*10);
+}
+function home(){
+ const b=L.latLngBounds(D.points.map(p=>[p[0],p[1]]));
+ if(D.ref&&D.points.length<50)b.extend(D.ref);
+ const w=innerWidth>760;map.fitBounds(b,{paddingTopLeft:w?[270,40]:[30,30],paddingBottomRight:w?[220,$('chart').offsetHeight+50]:[30,30],maxZoom:14});
+}
+let gap=0;
+function resize(){
+ if(!gap)return;
+ const px=gap/360*256*2**map.getZoom();
+ marks.forEach(m=>m.setRadius(Math.max(2,px*.7)));
+}
+map.on('zoomend',resize);
+function load(data){
+ D=data;layer.clearLayers();sel=0;i=D.dates.length-1;
+ const n=D.points.length;
+ limC=limit(D.points.flatMap(p=>p[3].filter((_,k)=>n<2000||k%5==0||k==D.dates.length-1)));
+ limV=limit(D.points.map(p=>p[2]));
+ marks=D.points.map((p,k)=>L.circleMarker([p[0],p[1]],{radius:n<50?9:4,stroke:n<50,color:'#000',weight:2,fillOpacity:.9})
+   .on('click',()=>{sel=k;$('chart').hidden=false;chart()}).addTo(layer));
+ if(D.ref)refMark=L.circleMarker(D.ref,{radius:6,color:'#000',weight:2,fillColor:'#fff',fillOpacity:1}).bindTooltip('Titik referensi').addTo(layer);
+ const lons=[...new Set(D.points.map(p=>p[1]))].sort((x,y)=>x-y);
+ gap=n<50?0:Math.min(...lons.slice(1).map((v,k)=>v-lons[k]));
+ const a=fmtD(D.dates[0]),z=fmtD(D.dates.at(-1));
+ $('period').textContent=a+' s.d. '+z;
+ $('slider').max=D.dates.length-1;
+ $('sN').textContent=n.toLocaleString('id-ID');
+ $('sE').textContent=D.dates.length;
+ $('sMin').textContent=D.points.reduce((m,p)=>Math.min(m,p[2]),Infinity).toFixed(1);
+ $('meta').innerHTML='Data: InSAR time series (LiCSBAS), filtered<br>Geometri: ascending, arah LOS<br>Periode: '+a+' s.d. '+z+
+  '<br>Nilai relatif terhadap titik referensi'+(D.ref?' ('+D.ref.join(', ')+')':'')+
+  '<br>LOS bukan perpindahan vertikal murni.';
+ draw();chart();home();resize();
+}
+function draw(){
+ const max=mode=='cum'?limC:limV;
+ marks.forEach((m,k)=>{
+  const p=D.points[k],v=mode=='cum'?p[3][i]:p[2];
+  m.setStyle({fillColor:Number.isFinite(v)?color(v,max):'#888'});
+ });
+ $('ltitle').textContent=mode=='cum'?'LOS kumulatif (mm)':'Kecepatan LOS (mm/tahun)';
+ $('lmin').textContent=-max;$('lmax').textContent='+'+max;
+ $('slider').value=i;
+ $('date').textContent=$('sDate').textContent=fmtD(D.dates[i]);
+ cursor();
+}
+let X,Y;
+function chart(){
+ const p=D.points[sel],v=p[3],t=D.dates.map(ms),ok=v.filter(Number.isFinite);
+ const lo=Math.floor(Math.min(0,...ok)/50)*50,hi=Math.max(50,Math.ceil(Math.max(0,...ok)/50)*50);
+ X=k=>52+(t[k]-t[0])/(t.at(-1)-t[0]||1)*534;
+ Y=y=>10+(hi-y)/(hi-lo)*150;
+ // garis tren linear (least squares)
+ const q=t.map((x,k)=>[(x-t[0])/31557600000,v[k],k]).filter(a=>Number.isFinite(a[1]));
+ const mx=q.reduce((s,a)=>s+a[0],0)/q.length,my=q.reduce((s,a)=>s+a[1],0)/q.length;
+ const b=q.reduce((s,a)=>s+(a[0]-mx)*(a[1]-my),0)/q.reduce((s,a)=>s+(a[0]-mx)**2,0);
+ const tr=a=>Y(my+b*(a[0]-mx));
+ let s='<svg viewBox="0 0 600 190" font-size="11" fill="#93adb5">';
+ const step=Math.max(50,Math.ceil((hi-lo)/250)*50);
+ for(let y=lo;y<=hi;y+=step)s+=`<path d="M52 ${Y(y)}H586" stroke="#2b4a59"/><text x="46" y="${Y(y)+4}" text-anchor="end">${y}</text>`;
+ for(let yr=+D.dates[0].slice(0,4)+1;yr<=+D.dates.at(-1).slice(0,4);yr++){
+  const x=52+(Date.UTC(yr,0,1)-t[0])/(t.at(-1)-t[0])*534;
+  s+=`<path d="M${x} 10V160" stroke="#2b4a59"/><text x="${x}" y="176" text-anchor="middle">${yr}</text>`;
+ }
+ s+=`<path d="M${X(q[0][2])} ${tr(q[0])}L${X(q.at(-1)[2])} ${tr(q.at(-1))}" stroke="#ffb454" stroke-width="2" stroke-dasharray="6 4"/>`;
+ q.forEach(a=>s+=`<circle cx="${X(a[2])}" cy="${Y(a[1])}" r="2.5" fill="#5fd0c5"><title>${fmtD(D.dates[a[2]])}: ${a[1]} mm</title></circle>`);
+ s+='<path id="cur" stroke="#eaf4f4"/><text x="4" y="188">mm</text></svg>';
+ $('plot').innerHTML=s;
+ $('ctitle').innerHTML=`<strong>${p[0].toFixed(5)}, ${p[1].toFixed(5)}</strong> · ${p[2].toFixed(1)} mm/tahun · <span id="val"></span>`;
+ cursor();
+}
+function cursor(){
+ if(!$('cur'))return;
+ $('cur').setAttribute('d',`M${X(i)} 10V160`);
+ const v=D.points[sel][3][i];
+ $('val').textContent=Number.isFinite(v)?v.toFixed(1)+' mm pada epoch aktif':'tidak ada data';
+}
+function stop(){clearInterval(timer);timer=null;$('play').textContent='▶ Putar'}
+function go(k){i=(k+D.dates.length)%D.dates.length;draw()}
+function setMode(m){mode=m;$('mCum').classList.toggle('on',m=='cum');$('mVel').classList.toggle('on',m=='vel');draw()}
+$('play').onclick=()=>{
+ if(timer)return stop();
+ if(mode!='cum')setMode('cum');
+ if(i==D.dates.length-1)go(0);
+ $('play').textContent='❚❚ Jeda';
+ timer=setInterval(()=>{go(i+1);if(i==D.dates.length-1)stop()},+$('speed').value);
+};
+$('speed').onchange=()=>{if(timer){stop();$('play').click()}};
+$('prev').onclick=()=>{stop();go(i-1)};
+$('next').onclick=()=>{stop();go(i+1)};
+$('slider').oninput=e=>{stop();go(+e.target.value)};
+$('mCum').onclick=()=>setMode('cum');
+$('mVel').onclick=()=>{stop();setMode('vel')};
+$('close').onclick=()=>$('chart').hidden=true;
+$('reset').onclick=()=>{stop();$('chart').hidden=true;sel=0;i=D.dates.length-1;setMode('cum');chart();home()};
+$('bMeta').onclick=()=>$('meta').hidden=!$('meta').hidden;
+load(EMBEDDED);
+// data seluruh area: otomatis dipakai bila data.json ada di folder yang sama
+fetch('data.json').then(r=>r.ok?r.json():null).then(d=>{if(d){stop();load(d)}}).catch(()=>{});
+</script>
+</body>
+</html>
